@@ -2,13 +2,14 @@
  * Barra azul do topo, presente em todas as telas.
  * O menu muda conforme o perfil do usuário logado e o item da página atual
  * fica em destaque. Em telas largas os links ficam em linha; em telas estreitas
- * viram um menu recolhível ("Menu").
+ * viram um menu recolhível ("Menu"). O sino de notificações aparece em todos os perfis.
  * A identificação encolhe (com reticências) para nunca cobrir o menu.
  */
 import { useEffect, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import type { Perfil } from "../types";
 import { NOME_PERFIL, TELA_INICIAL, useAuth, useUsuarioLogado } from "../auth/contexto";
+import Sino from "./Sino";
 
 interface ItemMenu {
   rotulo: string;
@@ -103,6 +104,8 @@ export default function Header() {
           >
             {ICONE[perfil]} {identificacao}
           </span>
+
+          <Sino />
 
           <button
             type="button"
