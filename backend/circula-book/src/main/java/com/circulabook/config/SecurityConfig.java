@@ -35,8 +35,8 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * Spring Security stateless + JWT HS256.
- * As regras abaixo aplicam a matriz de autorização dos três perfis (COMUM,
- * BIBLIOTECARIO e ADMIN) aos endpoints existentes. Recortes por biblioteca ficam nos controllers.
+ * As regras abaixo aplicam a matriz de autorização (seção 2.3 do CONTEXTO)
+ * aos endpoints existentes. Recortes por dono/biblioteca ficam nos controllers.
  */
 @Configuration
 public class SecurityConfig {
@@ -56,52 +56,58 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/cadastro").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
 
-                // Cadastros da rede (RN18): livros, categorias, bibliotecas e bibliotecários só pelo Admin
-                .requestMatchers(HttpMethod.GET, "/api/livros").hasAnyRole(BIBLIOTECARIO, ADMIN)
-                .requestMatchers(HttpMethod.GET, "/api/categorias").hasAnyRole(COMUM, ADMIN)
-                .requestMatchers(HttpMethod.GET, "/api/bibliotecas", "/api/bibliotecas/todas").hasRole(ADMIN)
-                .requestMatchers(HttpMethod.POST, "/api/livros", "/api/categorias",
-                                 "/api/bibliotecas").hasRole(ADMIN)
-                .requestMatchers(HttpMethod.PUT, "/api/livros/*", "/api/categorias/*",
-                                 "/api/bibliotecas/*").hasRole(ADMIN)
-                .requestMatchers(HttpMethod.PATCH, "/api/bibliotecas/*/ativar",
-                                 "/api/bibliotecas/*/desativar").hasRole(ADMIN)
-                .requestMatchers("/api/usuarios/bibliotecarios", "/api/usuarios/bibliotecarios/**").hasRole(ADMIN)
+                // Catálogo: leitura para todos os perfis; criar/editar/desativar só o Admin (RN18)
+                .requestMatchers(HttpMethod.GET, "/api/bibliotecas/todas").hasRole(ADMIN)
+                .requestMatchers(HttpMethod.GET, "/api/livros/**", "/api/bibliotecas/**",
+                                 "/api/categorias/**", "/api/exemplares/**").authenticated()
+                .requestMatchers("/api/livros/**", "/api/categorias/**", "/api/bibliotecas/**").hasRole(ADMIN)
+                .requestMatchers(HttpMethod.POST, "/api/exemplares/**").hasRole(BIBLIOTECARIO)
+                .requestMatchers(HttpMethod.PATCH, "/api/exemplares/*/indisponivel",
+                                 "/api/exemplares/*/reativar").hasRole(BIBLIOTECARIO)
 
-                // Cadastro de exemplares: bibliotecário, sempre na própria biblioteca (RN10)
-                .requestMatchers(HttpMethod.POST, "/api/exemplares").hasRole(BIBLIOTECARIO)
-
-                // Busca, detalhes, reserva e minhas reservas: usuário comum
-                .requestMatchers(HttpMethod.GET, "/api/livros/busca", "/api/livros/*").hasRole(COMUM)
-                .requestMatchers(HttpMethod.GET, "/api/reservas/posicao/*",
-                                 "/api/reservas/minhas", "/api/reservas/destinos").hasRole(COMUM)
+                // Reservas: criar/cancelar/ver as próprias é do usuário comum
+                .requestMatchers(HttpMethod.GET, "/api/reservas/posicao/**").authenticated()
+                .requestMatchers(HttpMethod.GET, "/api/reservas/usuario/**", "/api/reservas/destinos").hasRole(COMUM)
                 .requestMatchers(HttpMethod.POST, "/api/reservas").hasRole(COMUM)
                 .requestMatchers(HttpMethod.PATCH, "/api/reservas/*/cancelar").hasRole(COMUM)
+                .requestMatchers(HttpMethod.GET, "/api/reservas/biblioteca").hasRole(BIBLIOTECARIO)
+                .requestMatchers("/api/reservas/**").hasRole(ADMIN) // inclui POST /expirar-vencidas
 
-                // Meus empréstimos: sempre do usuário do token
-                .requestMatchers(HttpMethod.GET, "/api/conta/emprestimos").hasRole(COMUM)
+                // Dados do próprio usuário (reservas, empréstimos, histórico): sempre do token
+                .requestMatchers(HttpMethod.GET, "/api/conta/**").hasRole(COMUM)
+                .requestMatchers("/api/conta/**").denyAll()
 
-                // Empréstimo e devolução: bibliotecário (recorte pela biblioteca no controller)
-                .requestMatchers(HttpMethod.GET, "/api/exemplares/biblioteca/*",
-                                 "/api/usuarios/comuns", "/api/emprestimos/ativos",
-                                 "/api/emprestimos/situacao/*").hasRole(BIBLIOTECARIO)
+                // Empréstimos: registrar/devolver só no balcão; listagens recortadas no controller
                 .requestMatchers(HttpMethod.POST, "/api/emprestimos/registrar",
                                  "/api/emprestimos/devolver").hasRole(BIBLIOTECARIO)
+                .requestMatchers(HttpMethod.GET, "/api/emprestimos/ativos").hasAnyRole(BIBLIOTECARIO, ADMIN)
+                .requestMatchers(HttpMethod.GET, "/api/emprestimos/situacao/**").hasAnyRole(COMUM, BIBLIOTECARIO)
+                .requestMatchers(HttpMethod.GET, "/api/emprestimos", "/api/emprestimos/usuario/**").authenticated()
+                .requestMatchers("/api/emprestimos/**").denyAll()
 
-                // Transferências: decisão, avulsa e acompanhamento do Admin (RN04/RN14);
-                // chegada só pelo bibliotecário do destino (RN16, recorte no controller)
-                .requestMatchers(HttpMethod.GET, "/api/transferencias/biblioteca/a-receber",
-                                 "/api/transferencias/biblioteca/saindo").hasRole(BIBLIOTECARIO)
+                // Usuários: busca do balcão (bibliotecário vê só COMUM); o resto é do Admin
+                .requestMatchers(HttpMethod.GET, "/api/usuarios/busca", "/api/usuarios/tipo/**")
+                    .hasAnyRole(BIBLIOTECARIO, ADMIN)
+                .requestMatchers("/api/usuarios/**").hasRole(ADMIN)
+
+                // Transferências: chegada é do bibliotecário do destino; decisão e avulsa do Admin
                 .requestMatchers(HttpMethod.PATCH, "/api/transferencias/*/confirmar-chegada").hasRole(BIBLIOTECARIO)
-                .requestMatchers(HttpMethod.GET, "/api/transferencias/pedidos-pendentes",
-                                 "/api/transferencias/acompanhamento", "/api/transferencias/destinos-avulsa",
-                                 "/api/transferencias/resumo", "/api/exemplares").hasRole(ADMIN)
-                .requestMatchers(HttpMethod.POST, "/api/transferencias/avulsa").hasRole(ADMIN)
-                .requestMatchers(HttpMethod.PATCH, "/api/transferencias/*/aprovar",
-                                 "/api/transferencias/*/rejeitar").hasRole(ADMIN)
+                .requestMatchers(HttpMethod.GET, "/api/transferencias/biblioteca/**").hasRole(BIBLIOTECARIO)
+                .requestMatchers(HttpMethod.GET, "/api/transferencias").hasAnyRole(COMUM, ADMIN)
+                .requestMatchers("/api/transferencias/**").hasRole(ADMIN)
 
-                // Qualquer outra rota não existe nesta versão
-                .anyRequest().denyAll())
+                .requestMatchers("/api/historico/**").hasRole(ADMIN)
+                .requestMatchers("/api/admin/**").hasRole(ADMIN)
+
+                // Demandas: o usuário comum registra interesse e vê os seus; o resto é do Admin (RN07)
+                .requestMatchers(HttpMethod.POST, "/api/demandas").hasRole(COMUM)
+                .requestMatchers(HttpMethod.GET, "/api/demandas/minhas").hasRole(COMUM)
+                .requestMatchers("/api/demandas/**").hasRole(ADMIN)
+
+                // Notificações: cada perfil só as suas (recorte no service); a rotina manual é do Admin
+                .requestMatchers(HttpMethod.POST, "/api/notificacoes/verificar-vencimentos").hasRole(ADMIN)
+                .requestMatchers("/api/notificacoes/**").authenticated()
+                .anyRequest().authenticated())
             .oauth2ResourceServer(o -> o
                 .jwt(j -> j.jwtAuthenticationConverter(jwtAuthenticationConverter()))
                 .authenticationEntryPoint(naoAutenticado())
