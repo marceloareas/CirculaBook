@@ -15,15 +15,13 @@ import java.time.LocalDateTime;
 import java.util.*;
 
 /**
- * Especialista de Transferência (UC13 / UC15 / UC24, §5.2 a §5.4).
+ * Especialista de Transferência (§5.2 a §5.4).
  *
  * A transferência só nasce de duas formas:
  *  - criarPedidoDeReserva: consequência de uma reserva com retirada em outra biblioteca;
  *  - criarAvulsas: iniciativa do Admin (nasce aprovada e já sai em trânsito).
  * Aprovar/rejeitar é do Admin (RN04); confirmar a chegada é do bibliotecário do destino (RN16).
  * O despacho na devolução fica no FilaEsperaService; as regras RN15/RN22 no RegrasTransferenciaService.
- *
- * Cancelamento: o código usa "CANCELADA" em todos os pontos (a §5.3 fala em "CANCELADO").
  */
 @Service
 public class TransferenciaService {
@@ -38,19 +36,10 @@ public class TransferenciaService {
     @Autowired private BibliotecaRepository bibliotecaRepository;
     @Autowired private UsuarioRepository usuarioRepository;
     @Autowired private ReservaRepository reservaRepository;
-    @Autowired private HistoricoService historicoService;
     @Autowired private FilaEsperaService filaEsperaService;
     @Autowired private EstadoExemplarService estadoExemplar;
     @Autowired private RegrasTransferenciaService regras;
     @Autowired private NotificacaoService notificacoes;
-
-    public List<SolicitacaoTransferencia> obterTodas() {
-        return transferenciaRepository.findAll();
-    }
-
-    public List<SolicitacaoTransferencia> obterPendentes() {
-        return transferenciaRepository.findByStatusOrderByDataSolicitacaoAsc("PENDENTE");
-    }
 
     public long contarPorStatus(String status) {
         return transferenciaRepository.countByStatus(status);
@@ -63,9 +52,9 @@ public class TransferenciaService {
 
     // ───────────────────────── Listagens ─────────────────────────
 
-    /** A2 — pedidos aguardando decisão, com exemplar retido ou não e a situação da RN15. */
+    /** Pedidos aguardando decisão, com exemplar retido ou não e a situação da RN15. */
     public List<PedidoPendente> pedidosPendentes() {
-        return obterPendentes().stream().map(s -> {
+        return transferenciaRepository.findByStatusOrderByDataSolicitacaoAsc("PENDENTE").stream().map(s -> {
             RegrasTransferenciaService.Capacidade c = regras.capacidade(s.getLivro(), s.getBibliotecaOrigem(), s);
             String motivo = regras.motivoBloqueioOrigem(s.getLivro(), s.getBibliotecaOrigem(), s);
             Exemplar e = s.getExemplar();
@@ -85,7 +74,7 @@ public class TransferenciaService {
         }).toList();
     }
 
-    /** A2 — acompanhamento: todas as transferências, mais recentes primeiro, com filtro por status. */
+    /** Acompanhamento: todas as transferências, mais recentes primeiro, com filtro por status. */
     public Pagina<Transferencia> acompanhamento(String status, int pagina, int tamanho) {
         if (pagina < 0) throw new RuntimeException("A página começa em 0.");
         if (tamanho < 1 || tamanho > 50) throw new RuntimeException("O tamanho da página deve ser de 1 a 50.");
@@ -106,7 +95,7 @@ public class TransferenciaService {
     }
 
     /**
-     * A3 — destinos possíveis da avulsa: bibliotecas ativas, cada uma dizendo se aceita
+     * Destinos possíveis da avulsa: bibliotecas ativas, cada uma dizendo se aceita
      * receber (RN22) e, se não, por quê. Sem a restrição de "destino sem o título".
      */
     public List<DestinoRetiradaDTO> destinosAvulsa() {
@@ -119,14 +108,14 @@ public class TransferenciaService {
             .toList();
     }
 
-    /** B5 — "A receber": em trânsito com destino na biblioteca. */
+    /** "A receber": em trânsito com destino na biblioteca. */
     public List<Transferencia> aReceber(Long bibliotecaId) {
         return transferenciaRepository.findByStatusOrderByDataSolicitacaoAsc("EM_TRANSITO").stream()
             .filter(s -> s.getBibliotecaDestino().getId().equals(bibliotecaId))
             .map(this::paraResumo).toList();
     }
 
-    /** B5 — "Saindo" (somente leitura): pedidos abertos com origem na biblioteca. */
+    /** "Saindo" (somente leitura): pedidos abertos com origem na biblioteca. */
     public List<Transferencia> saindo(Long bibliotecaId) {
         return transferenciaRepository.findAll().stream()
             .filter(s -> RegrasTransferenciaService.TRANSFERENCIA_ABERTA.contains(s.getStatus())
@@ -166,7 +155,7 @@ public class TransferenciaService {
     }
 
     /**
-     * A3 / §5.4 — transferência AVULSA em lote: sem reserva e sem a restrição de
+     * §5.4 — transferência AVULSA em lote: sem reserva e sem a restrição de
      * "destino sem o título". É tudo ou nada: valida todos os exemplares e, por grupo
      * (origem, título), {@code abertas + selecionados <= total - 1}; havendo qualquer
      * violação, nada é criado e a mensagem lista cada uma. Cada exemplar vira uma
@@ -202,7 +191,7 @@ public class TransferenciaService {
                 continue;
             }
             Exemplar e = opt.get();
-            // RN04 / ES-14 — avulsa só leva exemplar DISPONIVEL
+            // RN04 — avulsa só leva exemplar DISPONIVEL
             if (!StatusExemplar.DISPONIVEL.equals(e.getStatus())) {
                 erros.add("Exemplar nº " + id + " (" + e.getLivro().getTitulo() + ") está "
                     + StatusExemplar.rotulo(e.getStatus()).toLowerCase() + "; só exemplares disponíveis podem ser transferidos.");
@@ -262,7 +251,7 @@ public class TransferenciaService {
     // ───────────────────────── Decisão do Admin ─────────────────────────
 
     /**
-     * UC13/UC24 — Aprovar (só ADMIN, RN04). Revalida RN15 e RN22.
+     * Aprovar (só ADMIN, RN04). Revalida RN15 e RN22.
      *  - sem exemplar ainda  -> APROVADA ("aguardando exemplar");
      *  - exemplar já retido (devolvido antes da decisão) -> EM_TRANSITO na hora (T9),
      *    com a reserva AGUARDANDO_TRANSFERENCIA.
@@ -299,7 +288,7 @@ public class TransferenciaService {
     }
 
     /**
-     * UC13/UC24 — Rejeitar (só ADMIN, RN04).
+     * Rejeitar (só ADMIN, RN04).
      * A reserva NÃO é cancelada: continua na fila com retirada na própria biblioteca da fila.
      * Se havia exemplar retido, ele atende essa reserva na origem (DISPONIVEL por 3 dias).
      */
@@ -311,6 +300,7 @@ public class TransferenciaService {
         s.setStatus("REJEITADA");
         s.setAprovador(admin);
         s.setDataConclusao(LocalDateTime.now());
+        s.setMotivoRejeicao(motivo != null && !motivo.isBlank() ? motivo.trim() : null);
 
         Reserva reserva = s.getReserva();
         String obs = "Rejeitada pelo administrador" + (motivo != null && !motivo.isBlank() ? ": " + motivo : ".");
@@ -340,16 +330,13 @@ public class TransferenciaService {
     // ───────────────────────── Chegada ─────────────────────────
 
     /**
-     * UC15 — Confirmar chegada (só EM_TRANSITO; só o bibliotecário do destino, RN16).
+     * Confirmar chegada (só EM_TRANSITO; só o bibliotecário do destino, RN16).
      * O exemplar passa a pertencer ao destino e a transferência fica CONCLUIDA.
-     *  - chegou danificado: exemplar INDISPONIVEL no destino; a reserva do pedido volta a
-     *    PENDENTE na fila da origem (mesma posição) com retirada na origem (§4.4);
      *  - reserva do pedido aguardando: T10 (RESERVADO) e reserva DISPONIVEL por 3 dias;
      *  - avulsa ou reserva já cancelada: T11 (DISPONIVEL), ou T10 para o 1º da fila do destino.
      */
     @Transactional
-    public SolicitacaoTransferencia confirmarChegada(Long id, Long responsavelId, boolean danificado,
-                                                     String observacao) {
+    public SolicitacaoTransferencia confirmarChegada(Long id, Long responsavelId) {
         SolicitacaoTransferencia s = buscar(id);
         Usuario responsavel = usuarioRepository.findById(responsavelId)
             .orElseThrow(() -> new RuntimeException("Usuário não encontrado: ID " + responsavelId));
@@ -368,43 +355,22 @@ public class TransferenciaService {
 
         s.setStatus("CONCLUIDA");
         s.setDataConclusao(LocalDateTime.now());
-        if (danificado) {
-            s.setObservacoes((s.getObservacoes() == null ? "" : s.getObservacoes() + " ")
-                + "Chegou danificado" + (observacao != null && !observacao.isBlank() ? ": " + observacao : "."));
-        }
         transferenciaRepository.save(s);
-
-        String chegada = "Chegada confirmada na " + s.getBibliotecaDestino().getNome()
-            + ", vinda da " + origem.getNome() + ".";
 
         Reserva reserva = s.getReserva();
         boolean reservaAguardando = reserva != null && "AGUARDANDO_TRANSFERENCIA".equals(reserva.getStatus());
 
-        if (danificado) {
-            exemplar.setEstadoConservacao("DANIFICADO");
-            estadoExemplar.mudarStatus(exemplar, StatusExemplar.INDISPONIVEL, // T13
-                chegada + " O exemplar chegou danificado e saiu de circulação"
-                + (observacao != null && !observacao.isBlank() ? ": " + observacao.trim() : "") + ".");
-            if (reservaAguardando) {
-                reserva.setStatus("PENDENTE");            // dataReserva intacta: mesma posição
-                reserva.setExemplar(null);
-                reserva.setBibliotecaDestino(reserva.getBibliotecaFila()); // retirada na origem
-                reservaRepository.save(reserva);
-                notificacoes.reservaVoltouParaFila(reserva,
-                    "O exemplar que vinha para você chegou danificado à " + s.getBibliotecaDestino().getNome() + ".");
-            }
-        } else if (reservaAguardando) {
-            estadoExemplar.mudarStatus(exemplar, StatusExemplar.RESERVADO, chegada); // T10
+        if (reservaAguardando) {
+            estadoExemplar.mudarStatus(exemplar, StatusExemplar.RESERVADO); // T10
             filaEsperaService.liberarParaRetirada(reserva, exemplar);
         } else {
-            filaEsperaService.liberar(exemplar, chegada); // T11, ou T10 para o 1º da fila do destino
+            filaEsperaService.liberar(exemplar); // T11, ou T10 para o 1º da fila do destino
         }
 
         estadoExemplar.sincronizarMarcaDeFila(exemplar.getLivro(), s.getBibliotecaDestino());
         estadoExemplar.sincronizarMarcaDeFila(exemplar.getLivro(), origem);
 
-        log.info("[BLACKBOARD] Transferência #" + id + " concluída"
-            + (danificado ? " (chegou danificado)" : "") + ". Exemplar agora em "
+        log.info("[BLACKBOARD] Transferência #" + id + " concluída. Exemplar agora em "
             + s.getBibliotecaDestino().getNome());
         return s;
     }

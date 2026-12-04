@@ -148,7 +148,7 @@ export default function AdminCatalogo() {
 
   return (
     <>
-      <Trilha voltarPara="/admin/transferencias" itens={[{ rotulo: "Catálogo de livros" }]} />
+      <Trilha voltarPara="/admin/catalogo" itens={[{ rotulo: "Catálogo de livros" }]} />
       <TituloPagina titulo="Catálogo de Livros" subtitulo="Cadastre e edite os títulos da rede" />
 
       {erro && <Erro mensagem={erro} />}

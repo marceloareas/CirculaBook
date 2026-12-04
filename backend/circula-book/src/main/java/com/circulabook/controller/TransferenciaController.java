@@ -2,7 +2,6 @@ package com.circulabook.controller;
 
 import com.circulabook.config.Ator;
 import com.circulabook.dto.TransferenciaDTOs.AvulsaRequest;
-import com.circulabook.dto.TransferenciaDTOs.ChegadaRequest;
 import com.circulabook.model.SolicitacaoTransferencia;
 import com.circulabook.service.TransferenciaService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,25 +21,13 @@ public class TransferenciaController {
     @Autowired
     private TransferenciaService transferenciaService;
 
-    /** Admin vê todas; o usuário comum, só as ligadas às próprias reservas. */
-    @GetMapping
-    public List<SolicitacaoTransferencia> obterTodas(@AuthenticationPrincipal Jwt jwt) {
-        Ator ator = Ator.de(jwt);
-        List<SolicitacaoTransferencia> todas = transferenciaService.obterTodas();
-        if (!ator.ehComum()) return todas;
-        return todas.stream()
-            .filter(s -> s.getReserva() != null && s.getReserva().getUsuario() != null
-                && ator.id().equals(s.getReserva().getUsuario().getId()))
-            .toList();
-    }
-
-    /** A2 — pedidos PENDENTE com exemplar retido ou não e a situação da RN15 (Admin). */
+    /** Pedidos PENDENTE com exemplar retido ou não e a situação da RN15 (Admin). */
     @GetMapping("/pedidos-pendentes")
     public ResponseEntity<?> pedidosPendentes() {
         return responder(transferenciaService::pedidosPendentes);
     }
 
-    /** A2 — acompanhamento paginado (pagina começa em 0), com filtro opcional por status (Admin). */
+    /** Acompanhamento paginado (pagina começa em 0), com filtro opcional por status (Admin). */
     @GetMapping("/acompanhamento")
     public ResponseEntity<?> acompanhamento(@RequestParam(required = false) String status,
                                             @RequestParam(defaultValue = "0") int pagina,
@@ -48,25 +35,25 @@ public class TransferenciaController {
         return responder(() -> transferenciaService.acompanhamento(status, pagina, tamanho));
     }
 
-    /** A3 — bibliotecas ativas para a avulsa, com o motivo das que não podem receber (Admin). */
+    /** Bibliotecas ativas para a avulsa, com o motivo das que não podem receber (Admin). */
     @GetMapping("/destinos-avulsa")
     public ResponseEntity<?> destinosAvulsa() {
         return responder(transferenciaService::destinosAvulsa);
     }
 
-    /** B5 — em trânsito para a biblioteca do bibliotecário logado. */
+    /** Em trânsito para a biblioteca do bibliotecário logado. */
     @GetMapping("/biblioteca/a-receber")
     public ResponseEntity<?> aReceber(@AuthenticationPrincipal Jwt jwt) {
         return responder(() -> transferenciaService.aReceber(Ator.de(jwt).bibliotecaId()));
     }
 
-    /** B5 — saindo da biblioteca do bibliotecário logado (somente leitura). */
+    /** Saindo da biblioteca do bibliotecário logado (somente leitura). */
     @GetMapping("/biblioteca/saindo")
     public ResponseEntity<?> saindo(@AuthenticationPrincipal Jwt jwt) {
         return responder(() -> transferenciaService.saindo(Ator.de(jwt).bibliotecaId()));
     }
 
-    /** Contadores do painel do Admin. */
+    /** Contadores do resumo da tela do Admin. */
     @GetMapping("/resumo")
     public Map<String, Long> obterResumo() {
         return Map.of(
@@ -79,7 +66,7 @@ public class TransferenciaController {
     }
 
     /**
-     * A3 — transferência avulsa em lote (tudo ou nada): {exemplarIds, bibliotecaDestinoId, observacoes}.
+     * Transferência avulsa em lote (tudo ou nada): {exemplarIds, bibliotecaDestinoId, observacoes}.
      * Devolve as transferências criadas, já EM_TRANSITO.
      */
     @PostMapping("/avulsa")
@@ -94,11 +81,7 @@ public class TransferenciaController {
     /** Aprovar (somente ADMIN, RN04). */
     @PatchMapping("/{id}/aprovar")
     public ResponseEntity<?> aprovar(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
-        try {
-            return ResponseEntity.ok(transferenciaService.aprovar(id, Ator.de(jwt).id()));
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
-        }
+        return responder(() -> transferenciaService.aprovar(id, Ator.de(jwt).id()));
     }
 
     /** Rejeitar (somente ADMIN, RN04). */
@@ -106,21 +89,12 @@ public class TransferenciaController {
     public ResponseEntity<?> rejeitar(@PathVariable Long id,
                                       @RequestParam(required = false) String motivo,
                                       @AuthenticationPrincipal Jwt jwt) {
-        try {
-            return ResponseEntity.ok(transferenciaService.rejeitar(id, Ator.de(jwt).id(), motivo));
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
-        }
+        return responder(() -> transferenciaService.rejeitar(id, Ator.de(jwt).id(), motivo));
     }
 
-    /**
-     * B5 — confirmar chegada (RN16): só o bibliotecário da biblioteca de DESTINO (outra -> 403).
-     * Corpo opcional: {danificado: true, observacao} para "chegou danificado".
-     */
+    /** Confirmar chegada (RN16): só o bibliotecário da biblioteca de DESTINO (outra -> 403). */
     @PatchMapping("/{id}/confirmar-chegada")
-    public ResponseEntity<?> confirmarChegada(@PathVariable Long id,
-                                              @RequestBody(required = false) ChegadaRequest req,
-                                              @AuthenticationPrincipal Jwt jwt) {
+    public ResponseEntity<?> confirmarChegada(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
         Ator ator = Ator.de(jwt);
         try {
             SolicitacaoTransferencia s = transferenciaService.buscar(id);
@@ -128,9 +102,7 @@ public class TransferenciaController {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN).body("Apenas um bibliotecário da "
                     + s.getBibliotecaDestino().getNome() + " pode confirmar a chegada.");
             }
-            boolean danificado = req != null && Boolean.TRUE.equals(req.danificado());
-            return ResponseEntity.ok(transferenciaService.confirmarChegada(
-                id, ator.id(), danificado, req != null ? req.observacao() : null));
+            return ResponseEntity.ok(transferenciaService.confirmarChegada(id, ator.id()));
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
         }

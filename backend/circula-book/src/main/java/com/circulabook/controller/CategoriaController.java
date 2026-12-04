@@ -20,6 +20,7 @@ public class CategoriaController {
     @Autowired
     private CatalogoService catalogoService;
 
+    /** Tela de Busca — atalhos e filtro por categoria. */
     @GetMapping
     public List<Categoria> obterTodas() {
         return categoriaRepository.findAll(Sort.by("nome"));
