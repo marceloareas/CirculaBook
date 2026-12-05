@@ -3,10 +3,9 @@
 Sistema de Gestão de Rede de Bibliotecas Comunitárias desenvolvido como
 projeto da disciplina de Projeto e Construção de Sistemas — CEFET/RJ 2026.2.
 
-## Sobre esta versão
+## Funcionalidades
 
-Esta é a **versão reduzida** do Circula Book, preparada para avaliação. Ela contém
-apenas estes fluxos:
+O sistema contém estes fluxos:
 
 1. **Login** e **autocadastro** de usuários comuns na tela de login;
 2. **Busca de livros** em todo o acervo da rede;
@@ -23,8 +22,8 @@ apenas estes fluxos:
 
 ## Documentação
 
-- [Manual do Usuário](MANUAL_DO_USUARIO.md): como usar cada tela, regras, notificações e passo a passo com o seed.
-- [Manual do Desenvolvedor](MANUAL_DO_DESENVOLVEDOR.md): arquitetura, instalação, modelo de dados, estados e API.
+O Manual do Usuário e o Manual do Desenvolvedor e Implantação foram entregues em formato .docx,
+junto com o relatório do trabalho.
 
 ## Perfis de usuário
 
